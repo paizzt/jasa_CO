@@ -1,0 +1,21 @@
+# File: requirements.txt
+
+# Core Framework
+django
+djangorestframework
+djangorestframework-simplejwt
+
+# Koneksi & Deployment
+django-cors-headers
+whitenoise
+python-dotenv
+gunicorn # (Untuk deployment nanti)
+
+# Fitur
+django-filter # Untuk filter kategori
+
+# Scraper
+selenium
+webdriver-manager
+beautifulsoup4
+requests
