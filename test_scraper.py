@@ -1,50 +1,110 @@
-# Di dalam file: test_scraper.py
-import requests
-from bs4 import BeautifulSoup
+import time
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+from selenium.webdriver.chrome.options import Options
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import WebDriverWait
+from selenium.webdriver.support import expected_conditions as EC
+from webdriver_manager.chrome import ChromeDriverManager
 
-# --- GANTI URL INI ---
-URL = "https://www.tokopedia.com/ellipses/ellipsesinc-kaos-oversize-pria-wanita-polos-putih?source=homepage.top_carousel.0.39123" 
-# Contoh: "https://www.tokopedia.com/..."
+def get_driver():
+    """Konfigurasi browser Chrome agar tidak mudah terdeteksi bot"""
+    chrome_options = Options()
+    # chrome_options.add_argument("--headless") # Hapus komentar ini jika ingin berjalan tanpa membuka jendela browser
+    chrome_options.add_argument("--disable-blink-features=AutomationControlled")
+    chrome_options.add_argument("user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36")
+    chrome_options.add_argument("--start-maximized")
+    
+    
+    service = Service("chromedriver.exe")
+    driver = webdriver.Chrome(service=service, options=chrome_options)
+    return driver
 
-# Header ini PENTING agar Anda terlihat seperti browser sungguhan
-HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
-    'Accept-Language': 'en-US,en;q=0.9,id;q=0.8',
-    'Accept-Encoding': 'gzip, deflate, br',
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,image/apng,*/*;q=0.8',
-    'Connection': 'keep-alive'
-}
+def scrape_marketplace(url):
+    driver = get_driver()
+    price_text = "Tidak ditemukan"
+    marketplace = "Unknown"
 
-print(f"Mencoba mengambil data dari: {URL}")
+    try:
+        print(f"Sedang membuka: {url} ...")
+        driver.get(url)
 
-try:
-    # 1. Mengunduh halaman web
-    page = requests.get(URL, headers=HEADERS)
+        # Tunggu loading awal
+        time.sleep(3) 
 
-    # 2. "Membaca" HTML
-    soup = BeautifulSoup(page.content, 'html.parser')
+        wait = WebDriverWait(driver, 15) # Waktu tunggu maksimal 15 detik
 
-    # 3. Mencari harga
-    # Ini adalah bagian tersulit. Class ini BISA BERUBAH.
-    # Saya akan berikan contoh class yang mungkin berhasil untuk Tokopedia
-    price_element = soup.find('div', class_='price')
+        if "tokopedia.com" in url:
+            marketplace = "Tokopedia"
+            # Tokopedia biasanya menggunakan attribut data-testid yang stabil
+            # Mencari elemen harga
+            try:
+                element = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, 'div[data-testid="lblPDPDetailProductPrice"]')))
+                price_text = element.text
+            except:
+                # Fallback jika layout beda
+                element = driver.find_element(By.CLASS_NAME, 'price') 
+                price_text = element.text
 
-    if not price_element:
-        # Jika tidak ketemu, coba cari class lain
-        price_element = soup.find('h3', class_='Typography') 
-        # Ini hanya tebakan, Anda harus cari sendiri
+        elif "shopee" in url:
+            marketplace = "Shopee"
+            # Shopee SANGAT SULIT karena sering meminta login dan class acak.
+            # Class ini (.pqTWkA) sering berubah, Anda mungkin perlu inspect element manual jika gagal.
+            try:
+                # Mencoba beberapa kemungkinan selector Shopee
+                selectors = ['.pqTWkA', '.G27QLf', 'div.flex.items-center > div.flex.items-center']
+                
+                for sel in selectors:
+                    try:
+                        element = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, sel)))
+                        price_text = element.text
+                        if price_text: break
+                    except:
+                        continue
+            except Exception as e:
+                print(f"Gagal selector Shopee: {e}")
 
-    if price_element:
-        price_text = price_element.get_text()
-        print(f"--- SUKSES! ---")
-        print(f"Teks harga yang ditemukan: {price_text}")
-    else:
-        print(f"--- GAGAL ---")
-        print("Tidak bisa menemukan elemen harga.")
-        print("Kemungkinan: Anda diblokir atau class HTML-nya sudah berubah.")
+        elif "lazada" in url:
+            marketplace = "Lazada"
+            # Lazada relatif lebih stabil class-nya
+            try:
+                element = wait.until(EC.presence_of_element_located((By.CSS_SELECTOR, '.pdp-price_type_normal')))
+                price_text = element.text
+            except:
+                try:
+                    element = driver.find_element(By.CSS_SELECTOR, '.pdp-price')
+                    price_text = element.text
+                except:
+                    pass
 
-        # Uncomment baris di bawah ini untuk melihat HTML mentah (jika Anda diblokir)
-        # print(soup.prettify())
+        else:
+            print("Marketplace tidak dikenali (Bukan Tokopedia/Shopee/Lazada)")
 
-except Exception as e:
-    print(f"Terjadi error saat request: {e}")
+    except Exception as e:
+        print(f"Terjadi Error: {e}")
+    
+    finally:
+        # Tutup browser
+        driver.quit()
+
+    return marketplace, price_text
+
+# --- TESTING ---
+# Masukkan URL produk di sini
+target_urls = [
+    "https://www.tokopedia.com/collinsofficial/apple-iphone-17-pro-256gb-512gb-1tb-a19-pro-6-3-oled-120hz-resmi-ibox-gdn-digimap-1733307932381381831?t_id=1766323380299&t_st=1&t_pp=homepage&t_efo=pure_goods_card&t_ef=homepage&t_sm=rec_homepage_outer_flow&t_spt=homepage", 
+    # Masukkan link Shopee atau Lazada lain di sini untuk tes
+]
+
+if __name__ == "__main__":
+    # Jika ingin input manual:
+    # input_url = input("Masukkan URL Produk: ")
+    # m, p = scrape_marketplace(input_url)
+    
+    # Menggunakan list di atas
+    for url in target_urls:
+        print("-" * 30)
+        marketplace, price = scrape_marketplace(url)
+        print(f"Platform : {marketplace}")
+        print(f"Harga    : {price}")
+        print("-" * 30)

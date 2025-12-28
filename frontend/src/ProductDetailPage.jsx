@@ -1,8 +1,10 @@
 // Di dalam file: frontend/src/ProductDetailPage.jsx
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import axiosInstance from './utils/axiosInstance';
 import { useAuth } from './AuthContext';
+
 
 function ProductDetailPage() {
   const [product, setProduct] = useState(null);
@@ -15,7 +17,7 @@ function ProductDetailPage() {
   useEffect(() => {
     const fetchProduct = async () => {
       try {
-        const response = await axiosInstance.get(`/store/products/${id}/`);
+        const response = await axios.get(`http://127.0.0.1:8000/api/store/products/${id}/`);
         setProduct(response.data);
       } catch (err) {
         console.error("Gagal ambil detail produk:", err);
